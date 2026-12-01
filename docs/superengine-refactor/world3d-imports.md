@@ -39,3 +39,19 @@
   5/5 fiber ACTIVE，8 契约版本+结构双校验通过；
 - Python 3.14 装不了（watchdog<7 无适配轮），本地验证用 3.13，CI 钉 3.11 不变；
 - PyPI 直连超时严重，镜像（阿里云）可用——fetch 脚本须支持 `--index-url` 参数。
+
+## M2 落地事实（v0.1.2，2026-12-01）
+
+- superengine 发 **v0.1.2**（Gitee release id 1393186，附件 5 件，远端 wheel
+  sha256 回读与本机构建一致 `56d44932…`）：
+  - 新契约 **engine_core_source**（1.0.0）：headless 四件转发
+    （make_machine/make_bus/make_aabb/resolve_axis）+ GL 工厂表
+    `gl_factories()` 16 项（构造不开窗）——下表 kernel 4 件全部被覆盖，
+    world/app 16 件由工厂表覆盖，M3 拔除 engine.py 的注入通道已就绪；
+  - assembly 白名单参数化（`extra_prefixes`）——本仓 host.py 已收编为
+    `superengine.assembly.boot` 薄调用，三道门禁只留 superengine 一份；
+- 3dworld 源码仓同步声明 `engine_core_source`（>=1.0,<2.0）；
+- backroom 换轨：fetch 脚本 DEFAULT_TAG=v0.1.2、权威哈希表更新；
+  venv 已装 0.1.2 wheel；BackroomService 补 `contract_report()`
+  （消费者语义，无版本化声明）——`boot()` 报告统一入口需要它；
+- 回归：13+4+2 测试全绿、两级 selfcheck OK、`--smoke` 真窗 GL EXIT_OK。

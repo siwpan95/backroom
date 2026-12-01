@@ -97,6 +97,15 @@ class BackroomService(Service):
                                  seed=(int(seed) * 31 + int(level)) & 0x7FFFFFFF)
         return str(names[0])
 
+    def contract_report(self) -> Dict[str, str]:
+        """契约快照（superengine.assembly.boot 的报告统一入口）。
+
+        backroom 目前**不声明**版本化契约（消费方而非提供方：
+        grammar_names 经 worldbuilder 服务直取）。提供方侧的快照
+        由 worldbuilder/tdworld 各自的 ``contract_report`` 报告。
+        """
+        return {"(consumer)": "grammar_names <- worldbuilder (无版本化声明)"}
+
     def status(self) -> dict:
         """诊断快照（装配自检与排障用）。"""
         k = self.hosted

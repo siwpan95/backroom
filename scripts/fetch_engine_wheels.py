@@ -7,7 +7,7 @@ backroom 的引擎底座是 **superengine 超级引擎**（3dworld 已收编为�
 因此依赖不再是 PyPI 的 ``pip install 3dworld``，而是 superengine 的
 **Gitee 发行版附件**（组合打包产物，四 wheel 一次发齐）：
 
-    https://gitee.com/siwpan/superengine/releases/tag/v0.1.1
+    https://gitee.com/siwpan/superengine/releases/tag/v0.1.2
 
 获取优先级（三者取其一，均做 sha256 校验）：
 
@@ -45,13 +45,13 @@ ROOT = Path(__file__).resolve().parent.parent
 VENDOR = ROOT / "scripts" / "vendor"
 
 OWNER, REPO = "siwpan", "superengine"
-DEFAULT_TAG = "v0.1.1"
+DEFAULT_TAG = "v0.1.2"
 API = f"https://gitee.com/api/v5/repos/{OWNER}/{REPO}"
 
 #: 权威哈希表 —— 与发行版附件逐字节核对；换发行版（tag）时必须同步更新本表
 WHEEL_HASHES: dict[str, str] = {
-    "superengine-0.1.1-py3-none-any.whl":
-        "3cae0cb5f48661c90ad640849c933fded0dd59c2178d905a251e38c85c2b25ef",
+    "superengine-0.1.2-py3-none-any.whl":
+        "56d44932d5e3d4c64eac4b9ef29a99d4cff95b56c498622fe3b0c96c7e022f8c",
     "worldbuilder-1.0.1-py3-none-any.whl":
         "cccc16abb035a27dc708bd2e5b3417aef4ce4705c590bc04557fcd4f23e226c5",
     "3dworld-0.9.13-py3-none-any.whl":
