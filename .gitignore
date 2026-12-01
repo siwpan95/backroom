@@ -33,3 +33,6 @@ recordings/
 .idea/
 .vscode/
 Thumbs.db
+
+# superengine 发行版附件缓存（fetch_engine_wheels.py 产物，不入库）
+scripts/vendor/
