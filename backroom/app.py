@@ -16,9 +16,9 @@ import math
 import os
 
 import pyglet
-from world3d.engine.app import EngineApp
 
 from .audio import ensure_bed, load
+from .engine import EngineApp
 from .kernel import SPRINT, TURN, BackroomKernel
 from .world import BackroomWorld
 
@@ -134,7 +134,7 @@ def modifiers_shift(keyset):
 
 
 def main(argv=None):
-    from world3d.engine.app import run
+    from .engine import run
     os.makedirs(os.path.join(os.path.dirname(os.path.dirname(
         os.path.abspath(__file__))), 'docs'), exist_ok=True)
     return run(BackroomApp, argv)

@@ -27,10 +27,7 @@ import math
 import random
 from collections import deque
 
-from world3d.engine.fsm import Machine
-from world3d.engine.frustum import AABB
-from world3d.engine.orchestration import Bus
-from world3d.engine.physics import resolve_axis
+from .engine import Machine, AABB, Bus, resolve_axis
 
 from .mapgen import (CHUNK, TILE_ANOMALY, TILE_FLOOR, TILE_PILLAR, TILE_WALL,
                      chunk_seed, ensure_connected)

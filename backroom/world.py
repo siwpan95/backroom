@@ -30,17 +30,9 @@ import random
 
 from pyglet.math import Mat4, Vec3
 
-from world3d.engine.camera import FlyCamera
-from world3d.engine.env import LightEnvironment
-from world3d.engine.framegraph import standard_3d_plan
-from world3d.engine.geometry import MeshData, box
-from world3d.engine.greedy_mesh import layer_mesh
-from world3d.engine.mesh import InstancedMesh, Mesh
-from world3d.engine.postfx import PostSettings
-from world3d.engine.proctex import material_from
-from world3d.engine.renderer import Renderer
-from world3d.engine.scene import Node, Scene
-from world3d.engine.shaders import get
+from .engine import (FlyCamera, InstancedMesh, LightEnvironment, Mesh,
+                     MeshData, Node, PostSettings, Renderer, Scene,
+                     standard_3d_plan, layer_mesh, material_from, box, get)
 
 from .kernel import (CELL, CHUNK, EYE, TILE_ANOMALY, TILE_FLOOR, TILE_PILLAR,
                      TILE_WALL, WALL_H)
