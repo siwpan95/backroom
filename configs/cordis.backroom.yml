@@ -1,0 +1,24 @@
+# backroom 装配声明（M1 自持装配树；M2 白名单参数化后由 superengine.assembly 接管门禁）。
+#
+# - `name` 经 importlib 解析为模块并取其 `default`（Service 类）；
+#   backroom/host.py 白名单：只放行 superengine.bridges.* 与 backroom.bridges.*。
+# - 挂载顺序由各 Service 的 inject 依赖图决定（cordis 语义），与书写顺序无关：
+#   tdworld / backroom 都 inject worldbuilder ⇒ worldbuilder 先就绪。
+# - 运行（headless 装配自检）：python -m backroom.host --check --report
+
+- name: superengine.bridges.worldbuilder_bridge
+  id: worldbuilder
+  config:
+    default_tile_m: 2.0
+
+- name: superengine.bridges.tdworld_bridge
+  id: tdworld
+  config:
+    levels: 4
+    grid: 16
+    base_cell: 2.0
+
+- name: backroom.bridges.kernel_bridge
+  id: backroom
+  config:
+    seed: 20261019
