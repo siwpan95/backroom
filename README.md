@@ -49,7 +49,13 @@ archive/               v1 pygame 光线投射版（原样保留）
 ## 运行
 
 ```bash
-pip install 3dworld          # 唯一依赖（PyPI），渲染/材质/合批/相机/后处理全来自它
+# 依赖（底座重构 M1 起，feat/superengine-refactor 分支）：
+#   引擎底座 = superengine（Gitee 发行版附件 wheel，sha256 校验），
+#   3dworld 已收编为其装配组件，不再从 PyPI 浮动安装：
+python scripts/fetch_engine_wheels.py            # 取 wheel（缓存→Gitee API(token)→--from-dir）
+pip install scripts/vendor/*.whl                 # 安装（pyglet==2.1.16 等由 wheel 元数据钉死）
+python -m backroom.host --report                 # 装配自检（期望 BACKROOM_ASSEMBLY_OK）
+
 python main.py               # 正常运行
 python main.py auto          # 自动驾驶（无人值守演示/录制）
 python main.py seed1234      # 指定种子（同种子 = 同一张无限地图）

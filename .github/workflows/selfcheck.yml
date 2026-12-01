@@ -1,8 +1,11 @@
 name: selfcheck
 
-# 本仓的最小 CI：clean clone → 装依赖 → 跑本仓自带的无头自检。
-# 由 allin 仓 tools/publish_area_ci.py 生成（2026-11-21）；入口与依赖取自本仓自身事实。
-# 钉 Python 3.11：3.13 移除了 audioop，pydub 等音频依赖在 3.13 上导入即失败。
+# 本仓的最小 CI：clean clone → 取引擎 wheel → 装配 → 无头自检。
+# 底座重构 M1-5（2026-12-01）改轨：依赖 = superengine Gitee 发行版附件 wheel
+# （单一事实来源，sha256 权威表在 scripts/fetch_engine_wheels.py）。
+# **前置：仓库需配置 secret GITEE_TOKEN**（Gitee 附件下载 API 匿名 401/限流）。
+# 未配置时 fetch fail loud → 本 job 红 —— 这是纪律，不是事故。
+# 仍钉 Python 3.11；3.14 上 watchdog<7 无适配轮（M0 实测）。
 on:
   push:
     branches: [main, master]
@@ -17,12 +20,25 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: 安装依赖
+      - name: 取引擎 wheel（superengine 发行版附件，sha256 校验）
+        run: python scripts/fetch_engine_wheels.py
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+      - name: 安装引擎 wheel（传递依赖 pyglet==2.1.16 等由 wheel 元数据钉死）
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
-      - name: 无头自检
+          python -m pip install scripts/vendor/*.whl
+      - name: 无头自检（Level 1 mapgen + Level 2 超级引擎装配）
         run: python selfcheck.py
+        env:
+          PYTHONIOENCODING: utf-8
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+      - name: 单测（kernel 13 项 + 装配 4 项 + 收敛门禁 2 项）
+        run: |
+          python -m tests.test_kernel
+          python -m tests.test_assembly
+          python -m tests.test_convergence
         env:
           PYTHONIOENCODING: utf-8
           SDL_VIDEODRIVER: dummy

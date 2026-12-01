@@ -3,12 +3,15 @@
 
     python selfcheck.py
 
-只验证本仓的核心资产：``backroom/mapgen.py``（README 里写明的「伪无限区块地图
-纯算法层，零第三方依赖」）。渲染/内核层（``kernel.py`` / ``world.py``）依赖
-``3dworld`` 引擎，本机未安装且同级仓版本与已装 pyglet 不兼容，故不 import ——
-本自检因此不碰 ``backroom/__init__.py``，直接用文件路径加载 mapgen 模块。
+两级自检（M1-5 起，底座 = superengine）：
+  Level 1 —— 本仓核心资产 ``backroom/mapgen.py``（纯算法，零第三方依赖），
+             按文件路径加载，不碰 ``backroom/__init__.py``；
+  Level 2 —— **超级引擎装配自检**（``backroom.host.boot``）：
+             worldbuilder + tdworld + backroom 三服务真装配，
+             三道门禁 + fiber ACTIVE + grammar_names 契约消费断言。
+             引擎 wheel 缺席时 DEGRADED 跳过（打印修复指引，不静默）。
 
-验证三点：
+Level 1 验证三点：
   1. 同 seed 同地图（``chunk_seed`` 是显式整数混合，跨进程稳定）；
   2. 每个区块内所有可走格（地板 + 异常区）互相连通，没有走不到的孤岛；
   3. 世界坐标查询跨区块透明且与区块内坐标自洽，出生点 3x3 全地板。
@@ -143,11 +146,43 @@ def check_world_queries() -> str:
 
 
 # --------------------------------------------------------------------- 入口
+def check_assembly() -> str:
+    """Level 2 · 超级引擎装配自检（M1-5 新增，底座 = superengine）。
+
+    引擎 wheel 就位时：真装配（worldbuilder + tdworld + backroom 三服务，
+    三道门禁 + fiber 终态 ACTIVE 断言），任何失败都算自检失败。
+    引擎缺席时：**降级不静默**——打印 DEGRADED 与修复指引（不 fail，
+    以便 CI 在未配置 GITEE_TOKEN 前保持旧基线；本地开发应装齐）。
+    """
+    try:
+        import backroom.host as host  # noqa: PLC0415  延迟 import：缺席不阻塞 Level 1
+    except ImportError as exc:
+        print("selfcheck DEGRADED: engine/assembly unavailable -> "
+              f"{type(exc).__name__}: {exc}")
+        print("  修复：python scripts/fetch_engine_wheels.py && pip install scripts/vendor/*.whl")
+        return "assembly DEGRADED (engine missing)"
+    ctx, report = host.boot()
+    fibers = report.get("fibers", [])
+    bad = [f for f in fibers if f["state"] != "ACTIVE"]
+    if bad:
+        raise AssertionError(f"non-ACTIVE fibers: {bad}")
+    br = report.get("backroom", {})
+    if not br.get("worldbuilder"):
+        raise AssertionError("backroom service lost its worldbuilder injection")
+    sample = report.get("anomaly_sample", [])
+    if len(sample) != 5 or any(n.startswith("fallback:") for n in sample):
+        raise AssertionError(f"grammar_names contract broken: {sample}")
+    return (f"assembly {len(fibers)} fibers all ACTIVE; "
+            f"kernel seed={br.get('seed')} fsm={br.get('fsm')}; "
+            f"grammar_names L0='{sample[0]}'")
+
+
 def main() -> int:
     checks = [
         ("determinism", check_determinism),
         ("chunk connectivity", check_connectivity),
         ("world queries", check_world_queries),
+        ("superengine assembly", check_assembly),
     ]
     passed: list[str] = []
     for name, fn in checks:
