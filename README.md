@@ -1,4 +1,4 @@
-# backroom · 无尽阈室（v2.0 · 3dworld 引擎重构版）
+# backroom · 无尽阈室（v3.0 · superengine 装配层底座）
 
 ## 仓库角色定位（投资组合分级 ②）
 
@@ -49,14 +49,16 @@ archive/               v1 pygame 光线投射版（原样保留）
 ## 运行
 
 ```bash
-# 依赖（底座重构 M1 起，feat/superengine-refactor 分支）：
+# 依赖（v3.0.0 起：底座替换完成，全仓零 import world3d）：
 #   引擎底座 = superengine（Gitee 发行版附件 wheel，sha256 校验），
-#   3dworld 已收编为其装配组件，不再从 PyPI 浮动安装：
+#   引擎件（FSM/Bus/碰撞/材质/渲染）经装配图 engine_core_source 契约注入，
+#   注入点 backroom/runtime.py；3dworld 已收编为 superengine 装配组件：
 python scripts/fetch_engine_wheels.py            # 取 wheel（缓存→Gitee API(token)→--from-dir）
 pip install scripts/vendor/*.whl                 # 安装（pyglet==2.1.16 等由 wheel 元数据钉死）
 python -m backroom.host --report                 # 装配自检（期望 BACKROOM_ASSEMBLY_OK）
+python selfcheck.py                              # 两级自检（mapgen + 装配契约）
 
-python main.py               # 正常运行
+python main.py               # 正常运行（装配 ctx → GL 工厂 → EngineApp → 主循环）
 python main.py auto          # 自动驾驶（无人值守演示/录制）
 python main.py seed1234      # 指定种子（同种子 = 同一张无限地图）
 python main.py --smoke       # 冒烟：几秒自动关闭

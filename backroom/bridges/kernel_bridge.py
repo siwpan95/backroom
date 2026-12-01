@@ -9,8 +9,11 @@
 
 * ``inject worldbuilder`` —— 消费 ``worldspec_source`` 契约里的
   ``grammar_names``（文法命名）给异常区/事件行起名（M1-4 首个契约消费项）；
-* M3 起进一步 inject ``tdworld``，把 engine.py 收敛点里的引擎件
-  （FSM/Bus/physics/scene/renderer…）换成服务注入。
+* M3 起 inject ``tdworld`` —— engine.py 已删除，内核与表现层的引擎件
+  全部经 ``engine_core_source`` 契约注入：桥接在 ``__cordis_init__`` 里
+  ``runtime.set_engine(ctx.tdworld)``，构造内核时显式传 ``core=ctx.tdworld``
+  （cordis 服务图 = composition root，构造注入优先；runtime 代理仅作
+  无装配环境的兑底）。
 
 设计纪律（对齐 anengine_bridge / world3d.games 先例）：
 
@@ -31,6 +34,7 @@ except ImportError as exc:  # pragma: no cover
         "wheel 再 pip install，原始错误：" + str(exc)) from exc
 
 from ..kernel import DEFAULT_SEED, BackroomKernel, LEVEL_NAMES
+from .. import runtime
 
 __all__ = ["BackroomService", "BACKROOM_GRAMMAR"]
 
@@ -60,8 +64,8 @@ class BackroomService(Service):
     """
 
     provide = "backroom"
-    #: M1：消费 worldbuilder（grammar_names）。M3：追加 tdworld。
-    inject: Dict[str, None] = {"worldbuilder": None}
+    #: M3：消费 worldbuilder（grammar_names）+ tdworld（engine_core_source）。
+    inject: Dict[str, None] = {"worldbuilder": None, "tdworld": None}
 
     def __init__(self, ctx, config):
         super().__init__(ctx, "backroom")
@@ -70,10 +74,19 @@ class BackroomService(Service):
         self._seed = int(cfg.get("seed", DEFAULT_SEED))
         self._kernel = None
 
+    def __cordis_init__(self):
+        """注入就绪后：把 tdworld 服务登记到 runtime（engine_core_source 通道）。"""
+        td = getattr(self.ctx, "tdworld", None)
+        if td is not None:
+            runtime.set_engine(td)
+        return None
+
     # ---- 托管（学 anengine_bridge.hosted 的懒建式） ----
     def new_kernel(self, seed: int = None) -> Any:
-        """新建一个被托管的漫游内核（同 seed 同世界，确定性）。"""
-        return BackroomKernel(seed=self._seed if seed is None else int(seed))
+        """新建一个被托管的漫游内核（同 seed 同世界，确定性；
+        引擎核心构造注入：core=tdworld 服务）。"""
+        return BackroomKernel(seed=self._seed if seed is None else int(seed),
+                              core=getattr(self.ctx, "tdworld", None))
 
     @property
     def hosted(self) -> BackroomKernel:
@@ -96,7 +109,6 @@ class BackroomService(Service):
         names = wb.grammar_names(BACKROOM_GRAMMAR, n=1,
                                  seed=(int(seed) * 31 + int(level)) & 0x7FFFFFFF)
         return str(names[0])
-
     def contract_report(self) -> Dict[str, str]:
         """契约快照（superengine.assembly.boot 的报告统一入口）。
 
@@ -114,10 +126,8 @@ class BackroomService(Service):
             "level": k.level,
             "fsm": k.fsm.current,
             "worldbuilder": getattr(self.ctx, "worldbuilder", None) is not None,
+            "tdworld": getattr(self.ctx, "tdworld", None) is not None,
         }
-
-    def __cordis_init__(self):
-        return None
 
 
 #: cordis Loader 按 entry ``name`` import 模块后取其 ``default``（Service 类）

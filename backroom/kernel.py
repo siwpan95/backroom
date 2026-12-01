@@ -7,11 +7,12 @@
 **3dworld 的分层范式**重写：本模块 = **地图 + 漫游 + 事件编排**，零 GL、零窗口，
 表现层自由消费（``backroom/world.py``）。
 
-使用的 3dworld 能力
+使用的引擎能力（M3 起**全部经 superengine 契约 ``engine_core_source`` 注入**，
+本文件零 ``import world3d``）
 -------------------
-- ``world3d.engine.fsm.Machine`` —— 漫游状态机（时间窗 + 事件转移）
-- ``world3d.engine.orchestration.Bus`` —— 声明式事件级联（踏入异常 → 下潜 → 换层 → 灯闪）
-- ``world3d.engine.physics.resolve_axis`` —— 沿墙滑动碰撞（斜贴墙不卡死）
+- 状态机 ``Machine``（经 ``runtime.core.make_machine``）—— 漫游状态机（时间窗 + 事件转移）
+- 事件总线 ``Bus``（经 ``runtime.core.make_bus``）—— 声明式事件级联（踏入异常 → 下潜 → 换层 → 灯闪）
+- 碰撞 ``resolve_axis``（经 ``runtime.core.resolve_axis``）—— 沿墙滑动碰撞（斜贴墙不卡死）
 - ``world3d.engine.greedy_mesh`` 的格约定 —— 表现层可直接用 ``layer_mesh`` 合批
 - ``backroom.mapgen`` —— 伪无限区块地图（本仓核心资产，零第三方依赖）
 
@@ -27,7 +28,7 @@ import math
 import random
 from collections import deque
 
-from .engine import Machine, AABB, Bus, resolve_axis
+from . import runtime
 
 from .mapgen import (CHUNK, TILE_ANOMALY, TILE_FLOOR, TILE_PILLAR, TILE_WALL,
                      chunk_seed, ensure_connected)
@@ -65,10 +66,22 @@ LEVELS = (
 LEVEL_NAMES = tuple(lv[0] for lv in LEVELS)
 
 
+def _aabb_from_center_half(core, center, half):
+    """中心/半尺寸 → AABB（原 ``AABB.from_center_half`` 的构造换算，
+    纯几何簿记不属引擎算法，本仓自持；语义与 world3d 逐字段一致）。"""
+    cx, cy, cz = center
+    hx, hy, hz = half
+    return core.make_aabb((cx - hx, cy - hy, cz - hz),
+                          (cx + hx, cy + hy, cz + hz))
+
+
 class BackroomKernel:
     """伪无限后室漫游内核：地图 + 玩家 + 层级 + 事件编排 + auto-pilot。"""
 
-    def __init__(self, seed: int = DEFAULT_SEED):
+    def __init__(self, seed: int = DEFAULT_SEED, core=None):
+        """`core`：engine_core_source 服务（构造注入，正式形态由 BackroomService
+        传入）；None 时退回 runtime 惰性代理（测试/脚本直构的兑底形态）。"""
+        self._core = core if core is not None else runtime.core
         self.seed = int(seed)
         self.rng = random.Random(self.seed)
         self.map = _ChunkMap(self.seed)
@@ -97,10 +110,10 @@ class BackroomKernel:
         self._sync_chunk()
 
     # ------------------------------------------------------------ 状态机
-    def _build_fsm(self) -> Machine:
+    def _build_fsm(self):
         # 时间窗（time=）留给"时间轴查询型"状态机（at(t) 回看）；
         # 这里是**事件驱动**型，状态切换全靠 fire()，故一律不声明时间窗。
-        m = Machine('backroom')
+        m = self._core.make_machine('backroom')
         m.state('settling')
         m.state('wandering')
         m.state('anomaly')
@@ -115,8 +128,8 @@ class BackroomKernel:
         m.transition('boot', '*', 'settling')
         return m
 
-    def _build_bus(self) -> Bus:
-        b = Bus('backroom')
+    def _build_bus(self):
+        b = self._core.make_bus('backroom')
         b.on('enter_chunk', self._on_enter_chunk)
         b.on('anomaly_found', self._on_anomaly)
         b.on('noclip', self._on_noclip)
@@ -204,7 +217,7 @@ class BackroomKernel:
     def move(self, fwd: float, strafe: float, dt: float, sprint: bool = False):
         """位移 + 沿墙滑动。
 
-        真用 ``world3d.engine.physics.resolve_axis`` 的**分轴解算**：
+        真用 ``engine_core_source.resolve_axis`` 的**分轴解算**：
         把玩家包成 AABB，只取周边墙格做碰撞体，X 轴先解、Z 轴后解——
         撞墙时该轴被推回、另一轴照走，于是天然产生"沿墙滑动"，不会卡死在墙角。
         """
@@ -218,13 +231,13 @@ class BackroomKernel:
         ox, oz = self.x, self.z
         walls = self.near_walls()
         for axis, vel in ((0, dx), (2, dz)):
-            box = AABB.from_center_half((self.x, EYE, self.z),
-                                        (PLAYER_R, EYE * 0.9, PLAYER_R))
+            box = _aabb_from_center_half(self._core, (self.x, EYE, self.z),
+                                         (PLAYER_R, EYE * 0.9, PLAYER_R))
             box.min = (box.min[0] + (vel if axis == 0 else 0.0), box.min[1],
                        box.min[2] + (vel if axis == 2 else 0.0))
             box.max = (box.max[0] + (vel if axis == 0 else 0.0), box.max[1],
                        box.max[2] + (vel if axis == 2 else 0.0))
-            hit, _normal = resolve_axis(box, walls, axis, vel)
+            hit, _normal = self._core.resolve_axis(box, walls, axis, vel)
             # 解算后把 box 推回的位置写回玩家中心
             if hit:
                 if axis == 0:
@@ -253,7 +266,8 @@ class BackroomKernel:
                         TILE_WALL, TILE_PILLAR):
                     continue
                 x0, z0 = tx * CELL, ty * CELL
-                out.append(AABB((x0, 0.0, z0), (x0 + CELL, WALL_H, z0 + CELL)))
+                out.append(self._core.make_aabb((x0, 0.0, z0),
+                                                (x0 + CELL, WALL_H, z0 + CELL)))
         return out
 
     def turn(self, d: float):

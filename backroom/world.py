@@ -30,9 +30,7 @@ import random
 
 from pyglet.math import Mat4, Vec3
 
-from .engine import (FlyCamera, InstancedMesh, LightEnvironment, Mesh,
-                     MeshData, Node, PostSettings, Renderer, Scene,
-                     standard_3d_plan, layer_mesh, material_from, box, get)
+from .runtime import gl
 
 from .kernel import (CELL, CHUNK, EYE, TILE_ANOMALY, TILE_FLOOR, TILE_PILLAR,
                      TILE_WALL, WALL_H)
@@ -76,18 +74,18 @@ class BackroomWorld:
         self.k = kernel
         self.width, self.height = width, height
 
-        self.program = get('pbr')
-        self.inst_program = get('pbr_inst')
+        self.program = gl.shader_get('pbr')
+        self.inst_program = gl.shader_get('pbr_inst')
         # 后室是**封闭**空间：没有太阳、天光极暗，照明几乎全靠吸顶灯自身的
         # emissive + 点光，IBL 只留一点点环境反弹（否则墙缝里死黑一片）。
-        self.env = LightEnvironment(
+        self.env = gl.LightEnvironment(
             sun_dir=(0.0, 1.0, 0.0), sun_color=(1.0, 0.96, 0.86),
             sun_intensity=0.30, ibl_intensity=0.55, sky_intensity=0.45,
             sky_zenith=(0.06, 0.055, 0.045), sky_horizon=(0.10, 0.09, 0.075),
             sky_ground=(0.03, 0.028, 0.024),
             env_size=(256, 128)).bake()
-        self.scene = Scene(name='backroom', environment=self.env)
-        self.root = Node(name='root')
+        self.scene = gl.Scene(name='backroom', environment=self.env)
+        self.root = gl.Node(name='root')
         self.scene.add(self.root)
 
         # ---- 程序化材质（按当前层级配色；换层时重染）
@@ -95,14 +93,14 @@ class BackroomWorld:
         self._build_materials()
 
         # ---- 相机（第一人称）：眼高固定，yaw 与内核同步
-        self.camera = FlyCamera(position=(kernel.x, EYE, kernel.z),
+        self.camera = gl.FlyCamera(position=(kernel.x, EYE, kernel.z),
                                 yaw=math.degrees(kernel.yaw) - 90.0,
                                 pitch=0.0, move_speed=2.55)
         self.camera.up = (0.0, 1.0, 0.0)
 
         # ---- 后处理：荧光灯要有泛光，窄走廊要有环境光遮蔽
         # PostSettings 是无参构造 + 属性赋值（不是关键字构造）
-        self.post = PostSettings()
+        self.post = gl.PostSettings()
         self.post.exposure = 1.25
         self.post.bloom_threshold = 0.80      # 灯管 HDR>1 才溢光，天空(~0.5)不会
         self.post.bloom_intensity = 0.65
@@ -110,14 +108,14 @@ class BackroomWorld:
         self.post.ssao_intensity = 1.25
         self.post.ssao_strength = 0.70
         self.post.vignette = 0.42
-        self.renderer = Renderer(width, height, environment=self.env,
+        self.renderer = gl.Renderer(width, height, environment=self.env,
                                  post_settings=self.post)
         # 帧图钉住后处理顺序（雾→景深→运动模糊），避免手写顺序悄悄漂移
-        self.frame_plan = standard_3d_plan(shadows=True, fog=True,
+        self.frame_plan = gl.standard_3d_plan(shadows=True, fog=True,
                                            dof=False, motionblur=False)
 
         # ---- 流式区块
-        self.built: dict[tuple[int, int], Node] = {}
+        self.built: dict[tuple[int, int], object] = {}
         self._lamp_positions: dict[tuple[int, int], list] = {}
         self.refresh(force=True)
 
@@ -130,17 +128,17 @@ class BackroomWorld:
         er, eg, eb = lv['ceil']
         lr, lg, lb = lv['lamp']
 
-        self._materials['wall'] = material_from(
+        self._materials['wall'] = gl.material_from(
             PATTERN_WALL, size=256, base_color=(wr, wg, wb),
             roughness=0.92, metallic=0.0, seed=3, name='wallpaper')
-        self._materials['carpet'] = material_from(
+        self._materials['carpet'] = gl.material_from(
             PATTERN_CARPET, size=256, base_color=(cr, cg, cb),
             roughness=0.98, metallic=0.0, seed=11, name='carpet')
-        self._materials['ceil'] = material_from(
+        self._materials['ceil'] = gl.material_from(
             PATTERN_CEIL, size=256, base_color=(er, eg, eb),
             roughness=0.95, metallic=0.0, seed=5, name='ceiling')
         # 灯管：emissive 拉高（HDR 值 >1 才能触发 Bloom 溢出荧光）
-        self._materials['lamp'] = material_from(
+        self._materials['lamp'] = gl.material_from(
             PATTERN_CEIL, size=64, base_color=(lr, lg, lb),
             emissive=(3.2, 3.1, 2.7), roughness=0.6, seed=1, name='lamp')
 
@@ -173,31 +171,31 @@ class BackroomWorld:
         """一个区块 = 墙(贪心合批) + 地板 + 天花板 + 灯管(实例化)。"""
         grid = self.k.map.grid(cx, cy)
         x0, z0 = cx * CHUNK * CELL, cy * CHUNK * CELL
-        node = Node(name=f'chunk_{cx}_{cy}')
+        node = gl.Node(name=f'chunk_{cx}_{cy}')
 
         walls = {(y, x) for y in range(CHUNK) for x in range(CHUNK)
                  if grid[y][x] in (TILE_WALL, TILE_PILLAR)}
         if walls:
-            pos, _shade = layer_mesh(walls, CHUNK, CHUNK, cs=CELL,
+            pos, _shade = gl.layer_mesh(walls, CHUNK, CHUNK, cs=CELL,
                                      x0=x0, z0=z0, ytop=WALL_H)
-            md = MeshData(list(pos), name=f'wall_{cx}_{cy}')
+            md = gl.MeshData(list(pos), name=f'wall_{cx}_{cy}')
             md.compute_normals()
             md.uvs = _uvs_by_normal(md.positions, md.normals, scale=CELL)
-            node.add(Node(name=f'walls_{cx}_{cy}',
-                          drawable=Mesh(md, self.program,
+            node.add(gl.Node(name=f'walls_{cx}_{cy}',
+                          drawable=gl.Mesh(md, self.program,
                                         self._materials['wall'])))
 
         size = CHUNK * CELL
-        node.add(Node(name=f'floor_{cx}_{cy}',
+        node.add(gl.Node(name=f'floor_{cx}_{cy}',
                       drawable=self._slab(x0, z0, size, 0.0, True,
                                           self._materials['carpet'])))
-        node.add(Node(name=f'ceil_{cx}_{cy}',
+        node.add(gl.Node(name=f'ceil_{cx}_{cy}',
                       drawable=self._slab(x0, z0, size, WALL_H, False,
                                           self._materials['ceil'])))
 
         lamps = self._build_lamps(cx, cy, grid, x0, z0)
         if lamps is not None:
-            node.add(Node(name=f'lamps_{cx}_{cy}', drawable=lamps))
+            node.add(gl.Node(name=f'lamps_{cx}_{cy}', drawable=lamps))
 
         self.root.add(node)
         return node
@@ -211,7 +209,7 @@ class BackroomWorld:
         normals = [0.0, n, 0.0] * 6
         uvs = [0.0, 0.0, size / CELL, 0.0, size / CELL, size / CELL,
                0.0, 0.0, size / CELL, size / CELL, 0.0, size / CELL]
-        return Mesh(MeshData(pos, normals, uvs), get('pbr'), material)
+        return gl.Mesh(gl.MeshData(pos, normals, uvs), gl.shader_get('pbr'), material)
 
     def _build_lamps(self, cx, cy, grid, x0, z0):
         """吸顶灯管：走 **GPU 实例化**，N 盏灯一次 draw call。
@@ -236,8 +234,8 @@ class BackroomWorld:
 
         # 灯管几何：细长盒（吸顶在 WALL_H 下方一点）
         n = min(LAMP_CAPACITY, max(16, len(boxes)))
-        geo = box(1.35, 0.10, 0.20, offset=(0.0, 0.0, 0.0))
-        inst = InstancedMesh(geo, self.inst_program,
+        geo = gl.box(1.35, 0.10, 0.20, offset=(0.0, 0.0, 0.0))
+        inst = gl.InstancedMesh(geo, self.inst_program,
                              self._materials['lamp'],
                              capacity=n, name=f'lamps_{cx}_{cy}')
         mats = [Mat4.from_translation(Vec3(wx, WALL_H - 0.12, wz))

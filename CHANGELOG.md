@@ -4,6 +4,42 @@
 
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [3.0.0] - 2026-12-01
+
+**底座替换（major）**：引擎底座从「直接依赖 3dworld」更换为
+[superengine](https://gitee.com/siwpan/superengine) 装配层（v0.1.2）——
+全仓 **零 `import world3d`**，引擎件（FSM / 事件总线 / 碰撞 / 程序化纹理 /
+合批 / 渲染管线）全部经装配图 `engine_core_source` 契约注入。
+
+### Changed
+
+- `backroom/engine.py` **删除**（M1 的过渡收敛点）：kernel/world/app 的 18 处
+  `import world3d` 全部改经服务注入。
+- 新增 `backroom/runtime.py`：引擎注入点——headless 四件（`core`）+ GL 工厂表
+  （`gl`）惰性代理；正式形态由 `BackroomService` 桥接构造注入
+  （cordis 服务图 = composition root），无装配环境惰性 headless 装配兜底。
+- `kernel.py`：`BackroomKernel(seed, core=…)` 支持显式构造注入；`Machine` /
+  `Bus` / `AABB` / `resolve_axis` 经契约转发；`from_center_half` 换算本仓自持
+  （纯几何簿记）。
+- `world.py`：GL 件（Renderer/Scene/Mesh/材质/后处理…）全部经 `gl` 工厂代理。
+- `app.py`：引导改为「装配 ctx → tdworld 服务 → GL 工厂表 → 延迟子类 → 主循环」。
+- `backroom/host.py`：自持装配收编为 `superengine.assembly.boot` 薄调用
+  （v0.1.2 白名单参数化 `extra_prefixes`，门禁逻辑只留 superengine 一份）。
+- 依赖通道：`scripts/fetch_engine_wheels.py` 换轨 superengine v0.1.2
+  （sha256 权威表），requirements.txt 不再声明任何引擎 pip 包。
+
+### Added
+
+- `tests/test_convergence.py`：**grep 门禁收紧为全仓归零**——任何
+  `import world3d` 直连即红（防底座替换悄悄回退）。
+- `BackroomService.contract_report()`：消费者语义契约快照。
+
+### 验证
+
+- 13 内核 + 4 装配 + 2 收敛门禁测试全绿（净室 venv，附件 wheel）；
+- 两级 selfcheck OK（5/5 fiber ACTIVE + grammar_names 契约消费）；
+- `--smoke` / `--shot` 真窗 GL 渲染路径 EXIT_OK（三张截图无回归）。
+
 ## [2.0.0] - 2026-10-19
 
 **引擎化重构**：由 pygame 2D 光线投射演示，改为基于 [3dworld](https://gitee.com/siwpan/3dworld)
